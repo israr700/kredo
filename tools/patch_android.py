@@ -45,3 +45,38 @@ for f in glob.glob('android/app/src/main/res/drawable*/launch_background.xml'):
     open(f, 'w').write('<?xml version="1.0" encoding="utf-8"?>\n<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
                        '  <item android:drawable="@color/kr_bg"/>\n</layer-list>\n')
 print('patched')
+
+# Some plugins (file_picker) still compile against android-34, but newer AndroidX needs 36.
+# Force compileSdk 36 on every plugin module (reflection, so no AGP classes are needed in the root script).
+FIX_KTS = '''
+
+// Kredo: compile every plugin against Android 36
+subprojects {
+    val kredoFix: Project.() -> Unit = {
+        val ext = extensions.findByName("android")
+        if (ext != null) {
+            try {
+                ext.javaClass.getMethod("compileSdkVersion", Int::class.javaPrimitiveType).invoke(ext, 36)
+            } catch (e: Exception) {
+                println("compileSdk fix skipped for " + name + ": " + e)
+            }
+        }
+    }
+    if (state.executed) kredoFix() else afterEvaluate { kredoFix() }
+}
+'''
+FIX_GROOVY = '''
+
+// Kredo: compile every plugin against Android 36
+subprojects {
+    def kredoFix = { p -> if (p.extensions.findByName("android") != null) { p.android.compileSdkVersion 36 } }
+    if (project.state.executed) { kredoFix(project) } else { project.afterEvaluate { kredoFix(it) } }
+}
+'''
+for g in ['android/build.gradle.kts', 'android/build.gradle']:
+    if os.path.exists(g):
+        s2 = open(g).read()
+        if 'Kredo: compile every plugin' not in s2:
+            s2 += FIX_KTS if g.endswith('.kts') else FIX_GROOVY
+            open(g, 'w').write(s2)
+        print('compileSdk fix added to', g)
