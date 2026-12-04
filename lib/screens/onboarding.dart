@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../data/store.dart';
+import '../i18n.dart';
 import '../theme.dart';
 import '../widgets/motion.dart';
 import 'setup.dart';
@@ -13,11 +13,11 @@ class _Page {
 }
 
 const _pages = [
-  _Page('assets/images/onboard_1.webp', 'Your shop\'s ledger,\nnow in your pocket',
+  _Page('assets/images/onboard_1.webp', 'Your shop\'s ledger, now in your pocket',
       'Record every credit and payment in seconds. No more lost notebooks or forgotten dues.', Icons.menu_book_rounded),
-  _Page('assets/images/onboard_2.webp', 'Get paid faster\nwith smart reminders',
-      'Send polite payment reminders on WhatsApp or SMS and set due dates that notify you.', Icons.notifications_active_rounded),
-  _Page('assets/images/onboard_3.webp', 'Private, locked\nand always backed up',
+  _Page('assets/images/onboard_2.webp', 'Get paid faster with smart reminders',
+      'Send polite payment reminders on WhatsApp or SMS and set due dates for every credit.', Icons.notifications_active_rounded),
+  _Page('assets/images/onboard_3.webp', 'Private, locked and always backed up',
       'Lock the app with a PIN or fingerprint and keep a backup of every entry.', Icons.verified_user_rounded),
 ];
 
@@ -65,19 +65,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
   Widget build(BuildContext context) {
     final last = _page > _pages.length - 1.5;
     final top = MediaQuery.of(context).padding.top;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
-      backgroundColor: K.cream,
+    return Scaffold(
+      backgroundColor: const Color(0xFFFCF5EC),
       body: Stack(children: [
-        // floating soft blobs
         AnimatedBuilder(
           animation: _blob,
           builder: (_, __) {
             final t = _blob.value * 2 * math.pi;
             return Stack(children: [
               Positioned(left: -80 + 30 * math.sin(t), top: 60 + 40 * math.cos(t), child: _blobW(260, K.mint.withValues(alpha: .55))),
-              Positioned(right: -90 + 25 * math.cos(t), top: 300 + 30 * math.sin(t * 1.3), child: _blobW(220, K.goldSoft)),
+              Positioned(right: -90 + 25 * math.cos(t), top: 300 + 30 * math.sin(t * 1.3), child: _blobW(220, const Color(0xFFFFE7B0))),
             ]);
           },
         ),
@@ -85,14 +82,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
           controller: _pc,
           itemCount: _pages.length,
           itemBuilder: (_, i) {
-            final d = (_page - i); // -1..1 while swiping
+            final d = (_page - i);
             final p = _pages[i];
             return Padding(
               padding: EdgeInsets.fromLTRB(28, top + 70, 28, 170),
               child: Column(children: [
                 Expanded(
                   child: Transform.translate(
-                    offset: Offset(d * 160, 0), // parallax: image moves slower than the page
+                    offset: Offset(d * 160, 0),
                     child: Transform.scale(
                       scale: 1 - d.abs() * .2,
                       child: Opacity(
@@ -110,15 +107,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
                     child: Column(children: [
                       Container(
                         padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(color: K.mintSoft, borderRadius: BorderRadius.circular(14)),
+                        decoration: BoxDecoration(color: const Color(0xFFE3F7EE), borderRadius: BorderRadius.circular(14)),
                         child: Icon(p.icon, color: K.emerald, size: 22),
                       ),
                       const SizedBox(height: 14),
-                      Text(p.title,
+                      Text(tr(p.title),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 26, height: 1.25, fontWeight: FontWeight.w700, color: K.ink)),
+                          style: const TextStyle(fontSize: 25, height: 1.3, fontWeight: FontWeight.w700, color: Color(0xFF15231F))),
                       const SizedBox(height: 12),
-                      Text(p.body, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14.5, height: 1.55, color: K.sub)),
+                      Text(tr(p.body),
+                          textAlign: TextAlign.center, style: const TextStyle(fontSize: 14.5, height: 1.55, color: Color(0xFF5E6E69))),
                     ]),
                   ),
                 ),
@@ -126,7 +124,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
             );
           },
         ),
-        // top bar: logo + skip
         Positioned(
           top: top + 12,
           left: 20,
@@ -139,11 +136,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
             AnimatedOpacity(
               opacity: last ? 0 : 1,
               duration: const Duration(milliseconds: 250),
-              child: TextButton(onPressed: last ? null : _finish, child: const Text('Skip', style: TextStyle(color: K.sub))),
+              child: TextButton(
+                  onPressed: last ? null : _finish, child: Text(tr('Skip'), style: const TextStyle(color: Color(0xFF5E6E69)))),
             ),
           ]),
         ),
-        // dots + button
         Positioned(
           left: 24,
           right: 24,
@@ -167,7 +164,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
-                    child: Text(last ? 'Get started' : 'Next',
+                    child: Text(last ? tr('Get started') : tr('Next'),
                         key: ValueKey(last),
                         style: TextStyle(color: last ? K.emeraldInk : Colors.white, fontSize: 16.5, fontWeight: FontWeight.w700)),
                   ),
@@ -179,7 +176,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
           ]),
         ),
       ]),
-    ),
     );
   }
 
@@ -190,7 +186,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
       width: 8 + 22 * a,
       height: 8,
       decoration: BoxDecoration(
-        color: Color.lerp(K.line, K.emerald, a),
+        color: Color.lerp(const Color(0xFFEDE6DB), K.emerald, a),
         borderRadius: BorderRadius.circular(8),
       ),
     );

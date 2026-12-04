@@ -1,199 +1,179 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../data/currencies.dart';
 import '../data/store.dart';
+import '../i18n.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 import '../widgets/motion.dart';
+import '../widgets/pickers.dart';
 import 'shell.dart';
 
-/// First-time setup: business name, owner name and currency
+/// Create or edit a business (name, owner, phone, currency). First run also picks the language.
 class SetupScreen extends StatefulWidget {
-  final bool editing;
-  const SetupScreen({super.key, this.editing = false});
+  final Business? edit;
+  final bool another; // adding a second business from settings
+  const SetupScreen({super.key, this.edit, this.another = false});
   @override
   State<SetupScreen> createState() => _SetupScreenState();
 }
 
 class _SetupScreenState extends State<SetupScreen> {
-  final _biz = TextEditingController(text: Store.I.business);
-  final _owner = TextEditingController(text: Store.I.owner);
-  String _cur = Store.I.currency;
+  late final _biz = TextEditingController(text: widget.edit?.name ?? '');
+  late final _owner = TextEditingController(text: widget.edit?.owner ?? (widget.another ? Store.I.biz?.owner ?? '' : ''));
+  late final _phone = TextEditingController(text: widget.edit?.phone ?? '');
+  late String _cur = widget.edit?.currency ?? Store.I.biz?.currency ?? 'PKR';
+
+  bool get _first => widget.edit == null && !widget.another;
 
   @override
   void dispose() {
     _biz.dispose();
     _owner.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final b = _biz.text.trim();
     if (b.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter your business name')));
+      snack(context, tr('Please enter your business name'));
       return;
     }
     final s = Store.I;
-    s.business = b;
-    s.owner = _owner.text.trim();
-    s.currency = _cur;
-    await s.save();
-    if (!mounted) return;
-    if (widget.editing) {
-      Navigator.pop(context);
+    if (widget.edit != null) {
+      widget.edit!
+        ..name = b
+        ..owner = _owner.text.trim()
+        ..phone = _phone.text.trim()
+        ..currency = _cur;
+      await s.save();
     } else {
-      Navigator.of(context).pushReplacement(smooth(const Shell()));
+      s.addBusiness(b, owner: _owner.text.trim(), currency: _cur, phone: _phone.text.trim());
+    }
+    if (!mounted) return;
+    if (_first) {
+      Navigator.of(context).pushAndRemoveUntil(smooth(const Shell()), (_) => false);
+    } else {
+      Navigator.pop(context);
     }
   }
 
-  Future<void> _pickCurrency() async {
-    final c = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: K.cream,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (_) => _CurrencySheet(selected: _cur),
-    );
-    if (c != null) setState(() => _cur = c);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final c = currencyOf(_cur);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
-      appBar: widget.editing ? AppBar(title: const Text('Business profile', style: TextStyle(fontWeight: FontWeight.w700))) : null,
-      body: SafeArea(
-        child: ListView(padding: const EdgeInsets.fromLTRB(24, 24, 24, 30), children: [
-          if (!widget.editing) ...[
-            FadeSlide(
-              child: Row(children: [
-                Image.asset('assets/images/logo.webp', width: 54, height: 54),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Welcome to Kredo', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-                    Text('Set up your business in 20 seconds', style: TextStyle(color: K.sub)),
+    return AnimatedBuilder(
+      animation: Store.I,
+      builder: (_, __) {
+        final c = currencyOf(_cur);
+        return Scaffold(
+          appBar: _first
+              ? null
+              : AppBar(title: Text(widget.edit != null ? tr('Business profile') : tr('New business'))),
+          body: SafeArea(
+            child: ListView(padding: const EdgeInsets.fromLTRB(24, 20, 24, 30), children: [
+              if (_first) ...[
+                FadeSlide(
+                  child: Row(children: [
+                    Image.asset('assets/images/logo.webp', width: 54, height: 54),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(tr('Welcome to Kredo'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: K.ink)),
+                        Text(tr('Set up your business in 20 seconds'), style: TextStyle(color: K.sub)),
+                      ]),
+                    ),
                   ]),
                 ),
+                const SizedBox(height: 26),
+                FadeSlide(delay: 60, child: _label(tr('Language'))),
+                FadeSlide(
+                  delay: 90,
+                  child: _selector(
+                    leading: Icon(Icons.translate_rounded, color: K.primary),
+                    title: langName(Store.I.lang),
+                    sub: tr('Tap to change'),
+                    onTap: () => pickLanguage(context),
+                  ),
+                ),
+                const SizedBox(height: 18),
+              ],
+              FadeSlide(delay: 120, child: _label(tr('Business name'))),
+              FadeSlide(
+                delay: 160,
+                child: TextField(
+                  controller: _biz,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                      hintText: tr('e.g. Ali General Store'), prefixIcon: Icon(Icons.storefront_rounded, color: K.primary)),
+                ),
+              ),
+              const SizedBox(height: 18),
+              FadeSlide(delay: 200, child: _label(tr('Your name (optional)'))),
+              FadeSlide(
+                delay: 230,
+                child: TextField(
+                  controller: _owner,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(hintText: tr('e.g. Ali Ahmed'), prefixIcon: Icon(Icons.person_rounded, color: K.primary)),
+                ),
+              ),
+              const SizedBox(height: 18),
+              FadeSlide(delay: 260, child: _label(tr('Business phone (optional)'))),
+              FadeSlide(
+                delay: 290,
+                child: TextField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(hintText: '+92 300 1234567', prefixIcon: Icon(Icons.call_rounded, color: K.primary)),
+                ),
+              ),
+              const SizedBox(height: 18),
+              FadeSlide(delay: 320, child: _label(tr('Currency'))),
+              FadeSlide(
+                delay: 350,
+                child: _selector(
+                  leading: Text(c.flag, style: const TextStyle(fontSize: 26)),
+                  title: '${c.code} · ${c.symbol}',
+                  sub: c.name,
+                  onTap: () async {
+                    final r = await pickCurrency(context, _cur);
+                    if (r != null) setState(() => _cur = r);
+                  },
+                ),
+              ),
+              const SizedBox(height: 32),
+              FadeSlide(
+                delay: 420,
+                child: BigButton(widget.edit != null ? tr('Save changes') : (_first ? tr('Start my ledger') : tr('Create business')),
+                    icon: Icons.check_rounded, onTap: _save),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _selector({required Widget leading, required String title, required String sub, required VoidCallback onTap}) => Pressable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          decoration: BoxDecoration(color: K.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: K.line)),
+          child: Row(children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: K.ink)),
+                Text(sub, style: TextStyle(color: K.sub, fontSize: 12.5)),
               ]),
             ),
-            const SizedBox(height: 30),
-          ],
-          FadeSlide(delay: 120, child: _label('Business name')),
-          FadeSlide(
-            delay: 160,
-            child: TextField(
-              controller: _biz,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(hintText: 'e.g. Ali General Store', prefixIcon: Icon(Icons.storefront_rounded, color: K.emerald)),
-            ),
-          ),
-          const SizedBox(height: 18),
-          FadeSlide(delay: 220, child: _label('Your name (optional)')),
-          FadeSlide(
-            delay: 260,
-            child: TextField(
-              controller: _owner,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(hintText: 'e.g. Ali Ahmed', prefixIcon: Icon(Icons.person_rounded, color: K.emerald)),
-            ),
-          ),
-          const SizedBox(height: 18),
-          FadeSlide(delay: 320, child: _label('Currency')),
-          FadeSlide(
-            delay: 360,
-            child: Pressable(
-              onTap: _pickCurrency,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: K.line)),
-                child: Row(children: [
-                  Text(c.flag, style: const TextStyle(fontSize: 26)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${c.code} · ${c.symbol}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      Text(c.name, style: const TextStyle(color: K.sub, fontSize: 12.5)),
-                    ]),
-                  ),
-                  const Icon(Icons.expand_more_rounded, color: K.sub),
-                ]),
-              ),
-            ),
-          ),
-          const SizedBox(height: 34),
-          FadeSlide(
-            delay: 440,
-            child: Pressable(
-              onTap: _save,
-              child: Container(
-                height: 58,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(gradient: K.heroGrad, borderRadius: BorderRadius.circular(18), boxShadow: K.shadow(.2)),
-                child: Text(widget.editing ? 'Save changes' : 'Start my ledger',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
-              ),
-            ),
-          ),
-        ]),
-      ),
-    ),
-    );
-  }
+            Icon(Icons.expand_more_rounded, color: K.sub),
+          ]),
+        ),
+      );
 
   Widget _label(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 8, left: 4),
-        child: Text(t, style: const TextStyle(fontWeight: FontWeight.w600, color: K.ink)),
+        padding: const EdgeInsetsDirectional.only(bottom: 8, start: 4),
+        child: Text(t, style: TextStyle(fontWeight: FontWeight.w600, color: K.ink)),
       );
-}
-
-class _CurrencySheet extends StatefulWidget {
-  final String selected;
-  const _CurrencySheet({required this.selected});
-  @override
-  State<_CurrencySheet> createState() => _CurrencySheetState();
-}
-
-class _CurrencySheetState extends State<_CurrencySheet> {
-  String _q = '';
-  @override
-  Widget build(BuildContext context) {
-    final list = kCurrencies
-        .where((c) => _q.isEmpty || '${c.code} ${c.name}'.toLowerCase().contains(_q.toLowerCase()))
-        .toList();
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: .75,
-      maxChildSize: .92,
-      builder: (_, sc) => Column(children: [
-        const SizedBox(height: 10),
-        Container(width: 42, height: 5, decoration: BoxDecoration(color: K.line, borderRadius: BorderRadius.circular(4))),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: TextField(
-            onChanged: (v) => setState(() => _q = v),
-            decoration: const InputDecoration(hintText: 'Search currency', prefixIcon: Icon(Icons.search_rounded)),
-          ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            controller: sc,
-            itemCount: list.length,
-            itemBuilder: (_, i) {
-              final c = list[i];
-              final sel = c.code == widget.selected;
-              return ListTile(
-                onTap: () => Navigator.pop(context, c.code),
-                leading: Text(c.flag, style: const TextStyle(fontSize: 26)),
-                title: Text(c.name, style: TextStyle(fontWeight: sel ? FontWeight.w700 : FontWeight.w500)),
-                subtitle: Text('${c.code} · ${c.symbol}'),
-                trailing: sel ? const Icon(Icons.check_circle_rounded, color: K.emerald) : null,
-              );
-            },
-          ),
-        ),
-      ]),
-    );
-  }
 }

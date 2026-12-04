@@ -2,7 +2,27 @@ import re, os, shutil, glob
 A = 'android/app/src/main/AndroidManifest.xml'
 m = open(A).read()
 m = re.sub(r'android:label="[^"]*"', 'android:label="Kredo"', m)
+perms = ['INTERNET', 'USE_BIOMETRIC']
+add = ''.join(f'    <uses-permission android:name="android.permission.{p}"/>\n' for p in perms if p not in m)
+m = m.replace('<application', add + '    <application', 1)
+# apps Kredo opens: WhatsApp / browser, SMS, phone
+q = ('        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>\n'
+     '        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="sms"/></intent>\n'
+     '        <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>\n'
+     '        <package android:name="com.whatsapp"/>\n        <package android:name="com.whatsapp.w4b"/>\n')
+if '<queries>' in m:
+    m = m.replace('<queries>', '<queries>\n' + q, 1)
+else:
+    m = m.replace('</manifest>', '    <queries>\n' + q + '    </queries>\n</manifest>', 1)
 open(A, 'w').write(m)
+
+# local_auth (fingerprint) needs a FragmentActivity
+for f in glob.glob('android/app/src/main/kotlin/**/MainActivity.kt', recursive=True):
+    k = open(f).read()
+    k = k.replace('io.flutter.embedding.android.FlutterActivity', 'io.flutter.embedding.android.FlutterFragmentActivity')
+    k = re.sub(r':\s*FlutterActivity\(\)', ': FlutterFragmentActivity()', k)
+    open(f, 'w').write(k)
+    print('MainActivity ->', open(f).read())
 
 for g in glob.glob('android/app/build.gradle*'):
     s = open(g).read()

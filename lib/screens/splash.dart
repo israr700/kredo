@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../data/store.dart';
 import '../theme.dart';
 import '../widgets/motion.dart';
 import 'onboarding.dart';
+import 'lock.dart';
 import 'setup.dart';
 import 'shell.dart';
 
@@ -28,8 +30,9 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     await Future.wait([Store.I.load(), Future.delayed(const Duration(milliseconds: 2900))]);
     if (!mounted) return;
     final s = Store.I;
-    final Widget next = !s.onboarded ? const OnboardingScreen() : (s.business.isEmpty ? const SetupScreen() : const Shell());
-    Navigator.of(context).pushReplacement(smooth(next));
+    s.refresh(); // applies saved theme + language
+    final Widget next = !s.onboarded ? const OnboardingScreen() : (!s.hasBusiness ? const SetupScreen() : const Shell());
+    Navigator.of(context).pushReplacement(smooth(s.pin.isNotEmpty && s.hasBusiness ? LockScreen(next: next) : next));
   }
 
   @override
@@ -43,7 +46,9 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+      child: Scaffold(
       backgroundColor: K.emeraldDeep,
       body: AnimatedBuilder(
         animation: Listenable.merge([_intro, _ring]),
@@ -86,7 +91,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                           height: 150,
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: K.cream,
+                            color: const Color(0xFFFCF5EC),
                             borderRadius: BorderRadius.circular(42),
                             boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .3), blurRadius: 40, offset: const Offset(0, 18))],
                           ),
@@ -143,6 +148,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
           ]);
         },
       ),
+    ),
     );
   }
 
